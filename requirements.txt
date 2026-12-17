@@ -1,0 +1,7 @@
+fastapi
+uvicorn[standard]
+aiokafka[lz4]
+lz4
+redis
+asyncpg
+pydantic
