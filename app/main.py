@@ -1,11 +1,13 @@
 from contextlib import asynccontextmanager
 import logging
+from pathlib import Path
 import time
 from typing import AsyncIterator
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.consumer import score_consumer
@@ -61,6 +63,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Live Football Score API", version="1.0.0", lifespan=lifespan)
 app.include_router(router)
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.get("/", include_in_schema=False)
+async def serve_dashboard() -> FileResponse:
+    """Serve the Live Scores web dashboard."""
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.middleware("http")

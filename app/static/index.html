@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>365 Live Scores — Real-Time Matchday Center</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <span class="pulse-ring"></span>
+            <span class="brand-num">365</span>
+          </div>
+          <div>
+            <h1 class="brand-title">Live Scores</h1>
+            <p class="brand-sub">Kafka &bull; Redis &bull; PostgreSQL</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div id="health-pill" class="health-pill checking" title="Dependency health check (/api/v1/health)">
+          <span class="status-dot"></span>
+          <span id="health-text">Checking...</span>
+        </div>
+
+        <label class="auto-refresh-toggle" title="Poll live scores automatically every 1.5s">
+          <input type="checkbox" id="auto-refresh-checkbox" checked />
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          <span class="toggle-label">Auto-sync</span>
+        </label>
+
+        <button id="refresh-now-btn" class="btn btn-ghost" type="button" title="Refresh data now">
+          Refresh
+        </button>
+
+        <button id="open-create-modal-btn" class="btn btn-primary" type="button">
+          + New Match
+        </button>
+      </div>
+    </header>
+
+    <!-- Telemetry Strip -->
+    <section class="telemetry-strip" aria-label="System ingestion statistics">
+      <div class="stat-chip">
+        <span class="stat-label">Matches</span>
+        <span id="stat-matches" class="stat-value">0</span>
+      </div>
+      <div class="stat-chip">
+        <span class="stat-label">Throughput</span>
+        <span class="stat-value accent-emerald"><span id="stat-eps">0</span> <small>ev/s</small></span>
+      </div>
+      <div class="stat-chip">
+        <span class="stat-label">Received</span>
+        <span id="stat-received" class="stat-value">0</span>
+      </div>
+      <div class="stat-chip">
+        <span class="stat-label">Applied</span>
+        <span id="stat-applied" class="stat-value">0</span>
+      </div>
+      <div class="stat-chip">
+        <span class="stat-label">Duplicates</span>
+        <span id="stat-duplicate" class="stat-value">0</span>
+      </div>
+      <div class="stat-chip">
+        <span class="stat-label">Stale</span>
+        <span id="stat-stale" class="stat-value">0</span>
+      </div>
+      <div class="stat-chip">
+        <span class="stat-label">Uptime</span>
+        <span id="stat-uptime" class="stat-value">0.0s</span>
+      </div>
+    </section>
+
+    <!-- Main Content Grid -->
+    <main class="workspace">
+      <!-- Left Column: Match List -->
+      <section class="panel matches-panel" aria-label="Matches list">
+        <div class="panel-header">
+          <div class="filter-tabs" role="tablist" aria-label="Filter matches by status">
+            <button class="tab-btn active" data-status="all" role="tab" aria-selected="true">All</button>
+            <button class="tab-btn" data-status="live" role="tab" aria-selected="false">
+              <span class="live-dot-inline"></span>Live
+            </button>
+            <button class="tab-btn" data-status="scheduled" role="tab" aria-selected="false">Scheduled</button>
+            <button class="tab-btn" data-status="finished" role="tab" aria-selected="false">Finished</button>
+          </div>
+
+          <div class="search-wrap">
+            <input
+              id="match-search-input"
+              type="search"
+              placeholder="Search team or match ID..."
+              aria-label="Search matches by team name or ID"
+            />
+          </div>
+        </div>
+
+        <div id="matches-list" class="matches-list">
+          <div class="empty-state">Loading matches...</div>
+        </div>
+
+        <div class="panel-footer">
+          <span id="pagination-info" class="muted-text">0 matches</span>
+          <div class="pagination-controls">
+            <button id="prev-page-btn" class="btn btn-ghost btn-sm" type="button" disabled>Prev</button>
+            <button id="next-page-btn" class="btn btn-ghost btn-sm" type="button" disabled>Next</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Match Center -->
+      <section class="panel detail-panel" aria-label="Selected match details">
+        <div id="detail-empty" class="detail-empty">
+          <div class="empty-icon">&#9917;</div>
+          <h2>Select a Match</h2>
+          <p>Choose any match from the list to inspect its live scoreboard, card tally, and chronological timeline, or create a new match to get started.</p>
+        </div>
+
+        <div id="detail-content" class="detail-content hidden">
+          <!-- Scoreboard Hero -->
+          <div class="scoreboard-hero">
+            <div class="scoreboard-meta">
+              <span id="detail-match-id" class="mono-tag">#1001</span>
+              <span id="detail-status-badge" class="status-badge">SCHEDULED</span>
+              <span id="detail-start-time" class="muted-text"></span>
+            </div>
+
+            <div class="scoreboard-main">
+              <div class="team-col home">
+                <div id="detail-home-avatar" class="team-avatar">H</div>
+                <div class="team-name" id="detail-home-team">Home Team</div>
+                <div class="team-cards" id="detail-home-cards">
+                  <span class="card-pill yellow" title="Yellow cards">0</span>
+                  <span class="card-pill red" title="Red cards">0</span>
+                </div>
+              </div>
+
+              <div class="score-col">
+                <div class="score-display" id="detail-score">0 - 0</div>
+                <div class="minute-display" id="detail-minute">0'</div>
+              </div>
+
+              <div class="team-col away">
+                <div id="detail-away-avatar" class="team-avatar away">A</div>
+                <div class="team-name" id="detail-away-team">Away Team</div>
+                <div class="team-cards" id="detail-away-cards">
+                  <span class="card-pill yellow" title="Yellow cards">0</span>
+                  <span class="card-pill red" title="Red cards">0</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="scoreboard-updated">
+              Updated <span id="detail-updated-at">-</span> &bull; Hot read via <code>/score</code>
+            </div>
+          </div>
+
+          <!-- Push Event Console -->
+          <div class="event-console">
+            <div class="section-head">
+              <h3>Push Match Event</h3>
+              <span class="muted-text">POST /api/v1/events &rarr; Kafka</span>
+            </div>
+
+            <form id="push-event-form" class="event-form">
+              <div class="form-row">
+                <label>
+                  <span>Type</span>
+                  <select id="ev-type" name="type">
+                    <option value="KICKOFF">KICKOFF</option>
+                    <option value="GOAL" selected>GOAL</option>
+                    <option value="YELLOW_CARD">YELLOW_CARD</option>
+                    <option value="RED_CARD">RED_CARD</option>
+                    <option value="HALF_TIME">HALF_TIME</option>
+                    <option value="SECOND_HALF">SECOND_HALF</option>
+                    <option value="FULL_TIME">FULL_TIME</option>
+                    <option value="SCORE_UPDATE">SCORE_UPDATE</option>
+                  </select>
+                </label>
+
+                <label>
+                  <span>Score</span>
+                  <input id="ev-score" name="score" type="text" value="1-0" pattern="^\d+-\d+$" required />
+                </label>
+
+                <label>
+                  <span>Minute</span>
+                  <input id="ev-minute" name="minute" type="number" min="0" max="150" value="15" required />
+                </label>
+
+                <label>
+                  <span>Seq</span>
+                  <input id="ev-seq" name="seq" type="number" min="1" placeholder="Auto" />
+                </label>
+              </div>
+
+              <div class="form-row">
+                <label id="ev-team-wrap">
+                  <span>Team</span>
+                  <select id="ev-team" name="team">
+                    <option value="home">Home</option>
+                    <option value="away">Away</option>
+                  </select>
+                </label>
+
+                <label id="ev-player-wrap">
+                  <span>Player</span>
+                  <input id="ev-player" name="player" type="text" maxlength="80" placeholder="e.g. M. Salah" />
+                </label>
+
+                <label id="ev-reason-wrap" class="hidden">
+                  <span>Red Card Reason</span>
+                  <select id="ev-reason" name="reason">
+                    <option value="STRAIGHT_RED">STRAIGHT_RED</option>
+                    <option value="SECOND_YELLOW">SECOND_YELLOW</option>
+                  </select>
+                </label>
+
+                <div class="form-actions-inline">
+                  <button type="submit" class="btn btn-primary">Send Event</button>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          <!-- Timeline -->
+          <div class="timeline-section">
+            <div class="section-head">
+              <h3>Match Timeline</h3>
+              <span id="timeline-count" class="muted-text">0 events</span>
+            </div>
+            <div id="timeline-list" class="timeline-list">
+              <div class="empty-state small">No timeline events yet.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Create Match Modal -->
+  <div id="create-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modal-title">Create New Match</h2>
+        <button id="close-create-modal-btn" class="icon-close" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="create-match-form" class="modal-form">
+        <label>
+          <span>Match ID</span>
+          <input id="cm-match-id" type="number" min="1" required placeholder="e.g. 1001" />
+        </label>
+        <div class="form-row-2">
+          <label>
+            <span>Home Team</span>
+            <input id="cm-home-team" type="text" maxlength="80" required placeholder="Barcelona" />
+          </label>
+          <label>
+            <span>Away Team</span>
+            <input id="cm-away-team" type="text" maxlength="80" required placeholder="Real Madrid" />
+          </label>
+        </div>
+        <label>
+          <span>Start Time (UTC ISO 8601)</span>
+          <input id="cm-start-time" type="text" required />
+        </label>
+        <div id="cm-error" class="form-error hidden"></div>
+        <div class="modal-actions">
+          <button id="cancel-create-modal-btn" class="btn btn-ghost" type="button">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create Match</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
